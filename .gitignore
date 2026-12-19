@@ -1,0 +1,25 @@
+# Build output
+build/
+
+# ESP-IDF managed components (با idf.py reconfigure از روی idf_component.yml و dependencies.lock دوباره دانلود می‌شوند)
+managed_components/
+
+# Generated config (تنظیمات پروژه باید در sdkconfig.defaults باشد)
+sdkconfig
+sdkconfig.old
+
+# Tooling / editor
+.cache/
+compile_commands.json
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Python / logs
+__pycache__/
+*.pyc
+*.log

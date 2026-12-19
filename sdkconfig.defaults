@@ -1,0 +1,13 @@
+# NOTE: only applied when no sdkconfig exists.  After editing run:
+#   rm -f sdkconfig && idf.py set-target esp32c6
+CONFIG_HTTPD_WS_SUPPORT=y
+CONFIG_FREERTOS_HZ=1000
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
+# ESP32-C6 SuperMini has native USB: send logs through USB Serial/JTAG
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+# app_main logs and builds JSON on the main task: the 3.5 KB default overflows
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+# mDNS (http://sonar.local) on both the station and the access-point interface (these are the defaults)
+CONFIG_MDNS_PREDEF_NETIF_STA=y
+CONFIG_MDNS_PREDEF_NETIF_AP=y

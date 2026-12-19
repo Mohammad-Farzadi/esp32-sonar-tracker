@@ -1,0 +1,3 @@
+# Downloaded automatically at build time (the same component main uses for the serial QR).
+dependencies:
+  espressif/qrcode: "*"

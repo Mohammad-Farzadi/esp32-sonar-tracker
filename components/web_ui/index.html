@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f3f4f6">
+<title>Sonar Radar</title>
+<style>
+:root{color-scheme:light dark;
+--bg:#f3f4f6;--pn:#fff;--ln:#dde1e7;--ln2:#eceff3;--fg:#12161c;--mut:#68727f;--ac:#0b7a5a;--acs:#0b7a5a1a;
+--hot:#d92d3a;--amb:#c77700;--grid:#0b7a5a;
+--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--sans:system-ui,"Segoe UI",Tahoma,sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#0a0c0f;--pn:#101318;--ln:#252a32;--ln2:#1a1e24;--fg:#e4e8ee;--mut:#8b94a1;--ac:#3fd69b;--acs:#3fd69b1f;--hot:#ff6670;--amb:#ffb340;--grid:#3fd69b}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.6 var(--sans);--sc:#8b94a1}
+body[data-st=cal]{--sc:#e0a100}body[data-st=scan]{--sc:#3b82f6}body[data-st=track]{--sc:#22c55e}
+body[data-st=lost]{--sc:#f97316}body[data-st=detect]{--sc:#14b8c6}body[data-st=alert]{--sc:#ef4444}
+body[data-mode=detect] .ro,body[data-mode=radar] .do{display:none!important}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--ln);background:var(--pn);border-radius:6px;min-height:36px;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button:active{background:var(--ln2)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+button:disabled,input:disabled{opacity:.4;cursor:not-allowed}
+svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.app{max-width:1180px;margin:0 auto;padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));display:grid;gap:10px}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 2px}
+header b{font-size:15px;font-weight:650}
+.conn{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:12px}
+.conn i{width:7px;height:7px;border-radius:50%;background:var(--hot)}
+.conn.on i{background:var(--ac)}
+.main{display:grid;gap:10px;align-items:start}
+@media(min-width:900px){.main{grid-template-columns:minmax(0,1fr) 340px}.side{position:sticky;top:10px}}
+.panel{background:var(--pn);border:1px solid var(--ln);border-radius:10px}
+/* stage */
+.stage{display:flex;flex-direction:column;overflow:hidden;background:var(--pn)}
+.bar{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--ln);flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;margin-inline-end:auto}
+.chip i{width:8px;height:8px;border-radius:50%;background:var(--sc)}
+body:not([data-st=stop]) .chip i{animation:bl 1.6s ease-in-out infinite}
+@keyframes bl{50%{opacity:.35}}
+.seg{display:inline-flex;border:1px solid var(--ln);border-radius:6px;overflow:hidden;direction:ltr}
+.seg button{border:0;border-radius:0;min-height:34px;padding:0 11px;font:12px var(--mono);background:none;color:var(--mut)}
+.seg button+button{border-inline-start:1px solid var(--ln)}
+.seg button.on{background:var(--acs);color:var(--ac);font-weight:700}
+.run.go{background:var(--ac);border-color:var(--ac);color:var(--pn)}
+.cvw{position:relative;aspect-ratio:2/1.08}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hud{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--ln);border-top:1px solid var(--ln)}
+.hud>div:last-child{grid-column:span 2}
+@media(min-width:560px){.hud{grid-template-columns:repeat(5,1fr)}.hud>div:last-child{grid-column:auto}}
+.hud div{padding:7px 12px 8px;min-width:0;background:var(--pn)}
+.hud small{display:block;color:var(--mut);font-size:11.5px;line-height:1.4}
+.hud b{display:block;font:600 17px/1.4 var(--mono);direction:ltr;text-align:start;white-space:nowrap}
+.hud u{text-decoration:none;font-size:11px;color:var(--mut);font-weight:400}
+/* fullscreen (native or fallback) */
+.stage.fs{position:fixed;inset:0;z-index:50;border-radius:0;border:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.stage.fs .cvw{flex:1;min-height:0;aspect-ratio:auto}
+.stage.fs.rot{inset:auto;top:0;left:100vw;width:100vh;width:100dvh;height:100vw;height:100dvw;transform-origin:0 0;transform:rotate(90deg)}
+.stage:fullscreen{border-radius:0}
+@media(max-height:480px){.stage.fs .hud div{padding:3px 10px}.stage.fs .hud b{font-size:14px}.stage.fs .bar{padding:4px 8px}}
+/* side */
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--ln)}
+.tabs button{border:0;border-radius:0;min-height:42px;background:none;color:var(--mut);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button.on{color:var(--fg);border-bottom-color:var(--ac);font-weight:600}
+.pane{display:none;padding:4px 14px 14px}
+body[data-tab=scan] [data-p=scan],body[data-tab=sensors] [data-p=sensors],body[data-tab=device] [data-p=device]{display:block}
+h3{font-size:12.5px;font-weight:650;color:var(--mut);margin:16px 0 2px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--ln2)}
+.row:last-child{border:0}
+.lab{display:grid;min-width:0}.lab small{color:var(--mut);font-size:12px;line-height:1.4}
+.val{font:600 12.5px var(--mono);direction:ltr;color:var(--ac)}
+.sl{padding:9px 0;border-bottom:1px solid var(--ln2)}
+.sl .row{padding:0 0 2px;border:0}
+input[type=range]{width:100%;margin:0;height:26px;accent-color:var(--ac);direction:ltr}
+.stp{display:inline-flex;direction:ltr;border:1px solid var(--ln);border-radius:6px;overflow:hidden}
+.stp button{border:0;border-radius:0;min-height:34px;width:34px;padding:0;font-size:17px;background:var(--bg)}
+.stp input{width:68px;min-height:34px;text-align:center;border:0;border-inline:1px solid var(--ln);background:var(--pn);font:13px var(--mono);-moz-appearance:textfield}
+.stp input::-webkit-inner-spin-button,.stp input::-webkit-outer-spin-button{-webkit-appearance:none}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.modes button{flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;min-height:0;text-align:start}
+.modes small{color:var(--mut);font-size:12px;line-height:1.4}
+.modes button.on{border-color:var(--ac);background:var(--acs)}
+.modes button.on b{color:var(--ac)}
+.hint{color:var(--mut);font-size:12.5px;margin:10px 0 0}
+.full{width:100%}.warn{color:var(--hot)}.prim{background:var(--ac);border-color:var(--ac);color:var(--pn);font-weight:600}
+input[type=text],input[type=password]{width:100%;min-height:38px;padding:0 12px;border:1px solid var(--ln);border-radius:6px;background:var(--pn);direction:ltr}
+.f{display:grid;gap:8px;margin-top:10px}
+.sw{appearance:none;-webkit-appearance:none;width:40px;height:22px;border-radius:99px;background:var(--ln);position:relative;margin:0;cursor:pointer;flex:none}
+.sw::after{content:"";position:absolute;top:2px;inset-inline-start:2px;width:18px;height:18px;border-radius:50%;background:var(--pn);transition:inset-inline-start .15s}
+.sw:checked{background:var(--ac)}.sw:checked::after{inset-inline-start:20px}
+.kv b{font:12.5px var(--mono);direction:ltr;overflow-wrap:anywhere}
+#msg{position:fixed;z-index:60;left:50%;bottom:16px;transform:translate(-50%,8px);max-width:min(92vw,460px);padding:9px 14px;border-radius:8px;background:var(--fg);color:var(--bg);font-size:13px;opacity:0;pointer-events:none;transition:.2s}
+#msg.show{opacity:1;transform:translate(-50%,0)}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* v4 additions */
+.seg.fill{display:flex;width:100%}
+.seg.fill button{flex:1;font:13px var(--sans);min-height:36px}
+.sub{padding:9px 0;border-bottom:1px solid var(--ln2)}
+.sub .seg{margin-top:2px}
+body[data-tsrc=manual] .auto-only{display:none}
+body:not([data-tsrc=manual]) .manual-only{opacity:.55}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--mut);margin-inline-end:6px}
+.dot.ok{background:var(--ac)}.dot.bad{background:var(--hot)}
+</style>
+</head>
+<body data-mode="radar" data-tab="scan" data-st="stop" data-tsrc="manual">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></symbol>
+<symbol id="vol" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6"/></symbol>
+<symbol id="volx" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9l4 6M21 9l-4 6"/></symbol>
+<symbol id="max" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+<symbol id="min" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></symbol>
+</defs></svg>
+
+<div class="app">
+<header>
+  <div><b>Sonar Radar</b> <span id="conn" class="conn"><i></i><span id="connTxt">Connecting</span></span></div>
+  <button id="btnMute" aria-label="Mute or unmute"><svg><use id="muteIco" href="#vol"/></svg></button>
+</header>
+
+<div class="main">
+  <section id="stage" class="panel stage">
+    <div class="bar">
+      <span class="chip"><i></i><span id="vState">—</span></span>
+      <div class="seg" id="rng" role="group" aria-label="Range in cm"><button data-v="100">100</button><button data-v="200" class="on">200</button><button data-v="400">400</button></div>
+      <button id="btnRun" class="run" aria-label="Start or stop"><svg><use id="runIco" href="#pause"/></svg><span id="runTxt">Stop</span></button>
+      <button id="btnFs" aria-label="Full screen" title="Full screen"><svg><use id="fsIco" href="#max"/></svg></button>
+    </div>
+    <div class="cvw"><canvas id="radar" aria-label="Radar display"></canvas></div>
+    <div class="hud" aria-live="off">
+      <div><small>Angle</small><b id="vAngle">—</b></div>
+      <div><small>Distance</small><b id="vDist">—</b></div>
+      <div><small>Speed</small><b id="vSpeed">—</b></div>
+      <div><small>Temperature</small><b id="vTemp">—</b></div>
+      <div><small>Readings</small><b id="vRate">0.0 <u>/s</u></b></div>
+    </div>
+  </section>
+
+  <aside class="panel side">
+    <nav class="tabs" id="tabs">
+      <button data-t="scan" class="on">Scan</button><button data-t="sensors">Sensors</button><button data-t="device">Device</button>
+    </nav>
+
+    <!-- ===== Scan ===== -->
+    <section class="pane" data-p="scan">
+      <div class="modes">
+        <button id="mRadar" class="on"><b>Radar</b><small>Learns the room, tracks movement</small></button>
+        <button id="mDetect"><b>Detect</b><small>Reports any object in range</small></button>
+      </div>
+      <p class="hint ro">Builds a background map first, then locks onto the first moving object. Best indoors.</p>
+      <p class="hint do">No background and no tracking: every object in range is reported and the beeper speeds up as it gets closer. Best outdoors.</p>
+
+      <div class="ro">
+        <h3>Tracking</h3>
+        <div class="row"><button id="btnRecal" class="full"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>Recalibrate</button></div>
+        <div class="sl"><div class="row"><div class="lab"><span>Threshold</span><small>How much closer than the background counts as a target</small></div><output class="val" id="oThr">15 cm</output></div><input id="rThr" type="range" min="5" max="60" value="15"></div>
+        <div class="sl"><div class="row"><div class="lab"><span>Track window</span><small>Search width around the target</small></div><output class="val" id="oSw">±9°</output></div><input id="rSw" type="range" min="3" max="30" value="9"></div>
+        <div class="row"><div class="lab"><span>Track step</span><small>Degrees per reading while tracking</small></div><div class="stp"><button data-d="-1">−</button><input id="inTstep" type="number" inputmode="numeric" min="1" max="10" step="1" value="3"><button data-d="1">+</button></div></div>
+        <div class="row"><div class="lab"><span>Lost after</span><small>Empty sweeps before the target is dropped</small></div><div class="stp"><button data-d="-1">−</button><input id="inLost" type="number" inputmode="numeric" min="1" max="30" step="1" value="4"><button data-d="1">+</button></div></div>
+      </div>
+
+      <h3>Scanning</h3>
+      <div class="sl"><div class="row"><div class="lab"><span>Tolerance</span><small>Max distance jump between two confirming readings</small></div><output class="val" id="oGate">25 cm</output></div><input id="rGate" type="range" min="10" max="80" value="25"></div>
+      <div class="row"><div class="lab"><span>Scan step</span><small>Degrees between readings</small></div><div class="stp"><button data-d="-1">−</button><input id="inStep" type="number" inputmode="numeric" min="1" max="10" step="1" value="3"><button data-d="1">+</button></div></div>
+      <div class="row"><div class="lab"><span>Servo settle</span><small>Wait after each move (ms)</small></div><div class="stp"><button data-d="-1">−</button><input id="inSettle" type="number" inputmode="numeric" min="10" max="300" step="5" value="45"><button data-d="1">+</button></div></div>
+      <div class="sl"><div class="row"><span>Manual angle</span><output class="val" id="oSrv">90°</output></div><input id="rSrv" type="range" min="0" max="180" value="90" disabled><p class="hint" style="margin:2px 0 0">Available while scanning is stopped.</p></div>
+    </section>
+
+    <!-- ===== Sensors ===== -->
+    <section class="pane" data-p="sensors">
+      <h3>Air temperature</h3>
+      <div class="sub">
+        <div class="lab"><span>Source</span><small>Used to correct the speed of sound</small></div>
+        <div class="seg fill" id="tsrc" role="group" aria-label="Temperature source"><button data-v="manual">Manual</button><button data-v="lm35">LM35</button></div>
+      </div>
+      <div class="row manual-only"><div class="lab"><span>Manual value</span><small>°C, used when the source is Manual</small></div><div class="stp"><button data-d="-1">−</button><input id="inTman" type="number" inputmode="decimal" min="-30" max="60" step="0.5" value="20"><button data-d="1">+</button></div></div>
+      <div class="row auto-only"><div class="lab"><span>Sensor reading</span><small>Falls back to the manual value if the sensor fails</small></div><b class="val" id="vLive"><span class="dot"></span>—</b></div>
+      <div class="row"><div class="lab"><span>In use</span><small>Value applied to every distance</small></div><b class="val" id="vUsed">—</b></div>
+
+      <h3>Distance</h3>
+      <div class="row"><div class="lab"><span>Offset</span><small>cm, added to every reading</small></div><div class="stp"><button data-d="-1">−</button><input id="inOff" type="number" inputmode="decimal" min="-20" max="20" step="0.05" value="-0.8"><button data-d="1">+</button></div></div>
+    </section>
+
+    <!-- ===== Device ===== -->
+    <section class="pane" data-p="device">
+      <h3>Feedback</h3>
+      <div class="row"><div class="lab"><span>Buzzer pitch</span><small>Hz</small></div><div class="stp"><button data-d="-1">−</button><input id="inFreq" type="number" inputmode="numeric" min="200" max="8000" step="50" value="2700"><button data-d="1">+</button></div></div>
+      <div class="row"><button id="btnBeep" class="full">Test beep</button></div>
+      <div class="row"><div class="lab"><span>Status LED</span><small>Saved on the device</small></div><input id="chkLed" class="sw" type="checkbox" checked aria-label="Status LED"></div>
+
+      <h3>OLED display</h3>
+      <div class="sub">
+        <div class="lab"><span>Turn off after</span><small>Idle time, any button wakes it up</small></div>
+        <div class="seg fill" id="dsleep" role="group" aria-label="Display auto-off"><button data-v="0">Never</button><button data-v="30">30 s</button><button data-v="60">1 min</button><button data-v="120">2 min</button></div>
+      </div>
+
+      <h3>Network</h3>
+      <div id="netInfo" class="kv"></div>
+      <h3>Wi-Fi</h3>
+      <div class="f">
+        <input id="inSsid" type="text" placeholder="Network name (SSID)" autocomplete="off" maxlength="32">
+        <input id="inPass" type="password" placeholder="Password" autocomplete="off" maxlength="64">
+        <button id="btnWifiSave" class="prim full">Save and reboot</button>
+        <button id="btnWifiForget" class="warn full">Forget saved network</button>
+      </div>
+      <p class="hint">If the saved network is unreachable, the device creates its own hotspot, “SonarTest”.</p>
+    </section>
+  </aside>
+</div>
+</div>
+<div id="msg" role="status"></div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id), $$ = s => [...document.querySelectorAll(s)];
+const ST = {stop:'Stopped',cal:'Calibrating',scan:'Scanning',track:'Tracking',lost:'Target lost',detect:'Watching',alert:'Object found'};
+const FADE = 2600, TRAIL = 12000;
+let ws, connected = false, retry = 0, rt = 0;
+let rng = 200, running = true, st = 'cal', mode = 'radar', bgReady = false, bg = null, muted = false;
+let tempNow = null;
+let pts = [], tgt = null, trail = [], curA = 90, dispA = 90, dir = 1, rateT = [], th = {};
+
+/* theme tokens for canvas */
+function readTheme(){
+  const c = getComputedStyle(document.documentElement), g = n => c.getPropertyValue(n).trim();
+  th = {ln:g('--ln'), mut:g('--mut'), ac:g('--ac'), hot:g('--hot'), amb:g('--amb'), pn:g('--pn'), fg:g('--fg')};
+}
+readTheme();
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change', readTheme);
+
+let tt = 0;
+function toast(k, t){
+  const m = $('msg'); clearTimeout(tt);
+  if (!t) { m.classList.remove('show'); return; }
+  m.textContent = t; m.classList.add('show'); tt = setTimeout(() => m.classList.remove('show'), t.length > 60 ? 8000 : 2800);
+}
+
+/* tabs */
+$('tabs').onclick = e => {
+  const b = e.target.closest('button[data-t]'); if (!b) return;
+  document.body.dataset.tab = b.dataset.t;
+  $$('#tabs button').forEach(x => x.classList.toggle('on', x === b));
+};
+
+/* api */
+async function api(name, p){
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 5000);
+  try {
+    const r = await fetch('/api/' + name + (p ? '?' + new URLSearchParams(p) : ''), {signal:ctl.signal, cache:'no-store'});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.err || r.status);
+    if (j.t === 'st') status(j);
+  } catch (e) { toast('e', e.message === 'running' ? 'Stop scanning to move the servo by hand.' : 'Could not reach the device.'); }
+  finally { clearTimeout(to); }
+}
+const setVal = (id, v) => { const e = $(id); if (e && document.activeElement !== e) e.value = v; };
+
+function netRows(m){
+  const box = $('netInfo'); box.textContent = '';
+  [['Mode', m.net === 'sta' ? 'Connected to network' : m.net === 'ap' ? 'Own hotspot' : 'Offline'], ['Network', m.ssid || '—'], ['IP address', m.ip || '—'], ['Name', m.host || '—'], ['Saved network', m.saved || '—']]
+  .forEach(([k, v]) => {
+    const d = document.createElement('div'), s = document.createElement('span'), b = document.createElement('b');
+    d.className = 'row'; s.textContent = k; b.textContent = v; d.append(s, b); box.append(d);
+  });
+}
+
+function status(m){
+  st = m.st in ST ? m.st : 'scan'; running = !!m.run;
+  if (m.mode) { mode = m.mode; document.body.dataset.mode = mode; }
+  document.body.dataset.st = st;
+  bgReady = !!m.bg; if (!bgReady) bg = null; if (Array.isArray(m.bgd)) bg = m.bgd;
+  if (st === 'cal') { tgt = null; trail = []; }
+  if (m.rng) { rng = m.rng; $$('#rng button').forEach(b => b.classList.toggle('on', +b.dataset.v === rng)); }
+  if ('thr' in m)  { setVal('rThr', m.thr); $('oThr').textContent = Math.round(m.thr) + ' cm'; }
+  if ('gate' in m) { setVal('rGate', m.gate); $('oGate').textContent = Math.round(m.gate) + ' cm'; }
+  if ('sw' in m)   { setVal('rSw', m.sw); $('oSw').textContent = '±' + m.sw + '°'; }
+  [['tman','inTman'],['step','inStep'],['tstep','inTstep'],['lost','inLost'],['settle','inSettle'],['off','inOff'],['bfreq','inFreq']]
+    .forEach(([k, id]) => { if (k in m) setVal(id, m[k]); });
+  if ('mute' in m) { muted = !!m.mute; $('muteIco').setAttribute('href', muted ? '#volx' : '#vol'); $('btnMute').style.color = muted ? th.hot : ''; }
+  if ('led' in m && document.activeElement !== $('chkLed')) $('chkLed').checked = !!m.led;
+  if ('tsrc' in m) {
+    document.body.dataset.tsrc = m.tsrc;
+    $$('#tsrc button').forEach(b => b.classList.toggle('on', b.dataset.v === m.tsrc));
+  }
+  if ('temp' in m) { tempNow = m.temp; $('vUsed').textContent = m.temp.toFixed(1) + ' °C'; }
+  const live = $('vLive');
+  if (live) {
+    const ok = m.tlive != null;
+    live.textContent = ''; const d = document.createElement('span'); d.className = 'dot ' + (ok ? 'ok' : 'bad'); live.append(d);
+    live.append(ok ? m.tlive.toFixed(1) + ' °C' : 'no reading');
+  }
+  if ('dsleep' in m) $$('#dsleep button').forEach(b => b.classList.toggle('on', +b.dataset.v === m.dsleep));
+  if ('net' in m) netRows(m);
+  $('mRadar').classList.toggle('on', mode === 'radar'); $('mDetect').classList.toggle('on', mode === 'detect');
+  $('rSrv').disabled = running;
+  $('runIco').setAttribute('href', running ? '#pause' : '#play'); $('runTxt').textContent = running ? 'Stop' : 'Start';
+  $('btnRun').classList.toggle('go', !running);
+  panel();
+}
+
+function onMsg(m){
+  if (m.t === 'pt') {
+    const n = performance.now(); curA = m.a; rateT.push(n);
+    if (m.ok && m.d > 0) pts.push({a:m.a, d:m.d, t:n, m:!!m.m});
+  } else if (m.t === 'tgt') {
+    if (m.ok) { tgt = m; trail.push({a:m.a, d:m.d, t:performance.now()}); if (trail.length > 40) trail.shift(); }
+    else { tgt = null; trail = []; }
+    panel();
+  } else if (m.t === 'st') status(m);
+  else if (m.t === 'bg' && Array.isArray(m.d)) { bg = m.d; bgReady = true; panel(); }
+}
+
+function wsConnect(){
+  try { ws = new WebSocket((location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host + '/ws'); }
+  catch (e) { conn(false); return again(); }
+  ws.onopen = () => { retry = 0; conn(true); api('status'); };
+  ws.onmessage = ev => { try { onMsg(JSON.parse(ev.data)); } catch (e) {} };
+  ws.onclose = () => { conn(false); again(); };
+  ws.onerror = () => { try { ws.close(); } catch (e) {} };
+}
+function again(){ if (rt) return; retry++; rt = setTimeout(() => { rt = 0; wsConnect(); }, Math.min(5000, 400 * retry)); }
+function conn(v){ connected = v; $('conn').className = 'conn ' + (v ? 'on' : 'off'); $('connTxt').textContent = v ? 'Connected' : 'Offline'; panel(); }
+
+function panel(){
+  $('vState').textContent = ST[st];
+  $('vAngle').textContent = tgt ? tgt.a.toFixed(1) + '°' : '—';
+  $('vDist').textContent = tgt ? tgt.d.toFixed(1) + ' cm' : '—';
+  $('vSpeed').textContent = tgt && mode !== 'detect' ? (tgt.sp != null ? tgt.sp.toFixed(1) : '0.0') + ' cm/s' : '—';
+  $('vTemp').textContent = tempNow != null ? tempNow.toFixed(1) + ' °C' : '—';
+}
+setInterval(() => {
+  const n = performance.now();
+  while (rateT.length && n - rateT[0] > 3000) rateT.shift();
+  const s = Math.min(3000, Math.max(1000, n - (rateT[0] || n)));
+  $('vRate').firstChild.textContent = (rateT.length / (s / 1000)).toFixed(1) + ' ';
+}, 500);
+
+/* controls */
+$('btnRun').onclick = () => api(running ? 'stop' : 'start');
+$('btnRecal').onclick = () => { tgt = null; trail = []; bg = null; bgReady = false; panel(); api('recal'); };
+$('mRadar').onclick = () => { if (mode !== 'radar') { tgt = null; trail = []; pts = []; api('mode', {m:'radar'}); } };
+$('mDetect').onclick = () => { if (mode !== 'detect') { tgt = null; trail = []; pts = []; bg = null; api('mode', {m:'detect'}); } };
+$('rng').onclick = e => { const b = e.target.closest('button'); if (!b) return; rng = +b.dataset.v; $$('#rng button').forEach(x => x.classList.toggle('on', x === b)); api('set', {rng}); };
+$('btnMute').onclick = () => api('audio', {mute: muted ? 0 : 1});
+$('tsrc').onclick = e => { const b = e.target.closest('button'); if (b) api('temp', {src:b.dataset.v}); };
+$('inTman').onchange = e => { const v = parseFloat(e.target.value); if (isFinite(v)) api('temp', {manual:v}); };
+$('dsleep').onclick = e => { const b = e.target.closest('button'); if (b) api('display', {sleep:b.dataset.v}); };
+$('btnBeep').onclick = () => api('beep', {f:$('inFreq').value, ms:250});
+$('chkLed').onchange = e => api('led', {on: e.target.checked ? 1 : 0});
+$('inFreq').onchange = e => { const v = parseInt(e.target.value, 10); if (isFinite(v)) api('audio', {freq:v}); };
+[['inStep','step'],['inTstep','tstep'],['inLost','lost'],['inSettle','settle'],['inOff','off']].forEach(([id, k]) =>
+  $(id).onchange = e => { const v = parseFloat(e.target.value); if (isFinite(v)) api('set', {[k]:v}); });
+[['rThr','oThr',v => v + ' cm','thr'],['rGate','oGate',v => v + ' cm','gate'],['rSw','oSw',v => '±' + v + '°','sw']].forEach(([id, o, f, k]) => {
+  const r = $(id); r.oninput = () => $(o).textContent = f(r.value); r.onchange = () => api('set', {[k]:r.value});
+});
+$('rSrv').oninput = e => $('oSrv').textContent = e.target.value + '°';
+$('rSrv').onchange = e => api('servo', {a:e.target.value});
+$$('.stp').forEach(w => w.onclick = e => {
+  const b = e.target.closest('button[data-d]'); if (!b) return;
+  const i = w.querySelector('input'), s = parseFloat(i.step) || 1;
+  let v = (parseFloat(i.value) || 0) + (+b.dataset.d) * s;
+  v = Math.min(parseFloat(i.max), Math.max(parseFloat(i.min), v));
+  i.value = +v.toFixed(3); i.dispatchEvent(new Event('change'));
+});
+$('btnWifiSave').onclick = async () => {
+  const ssid = $('inSsid').value.trim(); if (!ssid) return toast('e', 'Enter the network name.');
+  try {
+    const r = await fetch('/api/wifi', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:new URLSearchParams({ssid, pass:$('inPass').value}).toString()});
+    if (!r.ok) throw 0; toast('i', 'Saved. The device is rebooting; find its new address on your router or open sonar.local.');
+  } catch (e) { toast('e', 'Could not save.'); }
+};
+$('btnWifiForget').onclick = async () => {
+  try { await fetch('/api/wifi_forget', {cache:'no-store'}); toast('i', 'Network forgotten. The device will start the “SonarTest” hotspot.'); } catch (e) { toast('e', 'Could not do that.'); }
+};
+
+/* ---------- fullscreen: native + landscape lock, fallback = fixed overlay rotated on portrait phones ---------- */
+const stage = $('stage');
+const isNative = () => document.fullscreenElement === stage || document.webkitFullscreenElement === stage;
+function fitRot(){
+  const on = stage.classList.contains('fs');
+  stage.classList.toggle('rot', on && !isNative() && matchMedia('(orientation:portrait)').matches);
+}
+function fsState(on){
+  stage.classList.toggle('fs', on);
+  $('fsIco').setAttribute('href', on ? '#min' : '#max');
+  fitRot(); setTimeout(size, 60);
+}
+async function enterFs(){
+  const req = stage.requestFullscreen || stage.webkitRequestFullscreen;
+  if (req) {
+    try {
+      await req.call(stage);
+      try { await screen.orientation.lock('landscape'); } catch (e) {}
+      return fsState(true);
+    } catch (e) {}
+  }
+  fsState(true);
+}
+function exitFs(){
+  try { screen.orientation.unlock(); } catch (e) {}
+  if (isNative()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  fsState(false);
+}
+$('btnFs').onclick = () => stage.classList.contains('fs') ? exitFs() : enterFs();
+['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => { if (!isNative() && stage.classList.contains('fs') && !stage.dataset.fb) fsState(false); }));
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && stage.classList.contains('fs')) exitFs(); });
+matchMedia('(orientation:portrait)').addEventListener('change', () => { fitRot(); setTimeout(size, 60); });
+
+/* ---------- radar canvas ---------- */
+const cv = $('radar'), ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+function size(){
+  DPR = Math.min(devicePixelRatio || 1, 2); W = cv.clientWidth; H = cv.clientHeight;
+  cv.width = Math.max(1, Math.round(W * DPR)); cv.height = Math.max(1, Math.round(H * DPR));
+}
+new ResizeObserver(size).observe(cv); size();
+const G = {cx:0, cy:0, R:0};
+const P = (a, d) => { const r = Math.min(d, rng * 1.02) / rng * G.R, t = a * Math.PI / 180; return [G.cx + r * Math.cos(t), G.cy - r * Math.sin(t)]; };
+const rgba = (hex, a) => { const n = parseInt(hex.slice(1, 7), 16); return `rgba(${n >> 16},${n >> 8 & 255},${n & 255},${a})`; };
+
+let last = performance.now();
+function draw(now){
+  requestAnimationFrame(draw);
+  if (document.hidden || !W || !H) return;
+  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
+  ctx.direction = 'ltr'; ctx.lineCap = 'round';
+  const fs = Math.max(10, Math.min(12, W / 40));
+  ctx.font = fs + 'px ui-monospace,Menlo,Consolas,monospace';
+  G.R = Math.max(20, Math.min((W - 64) / 2, H - 52)); G.cx = W / 2; G.cy = H - 24;
+  const {cx, cy, R} = G;
+
+  /* range arcs + bearing ticks */
+  ctx.textAlign = 'center'; ctx.fillStyle = th.mut; ctx.lineWidth = 1;
+  for (let i = 1; i <= 4; i++) {
+    ctx.strokeStyle = i === 4 ? th.mut : th.ln; ctx.setLineDash(i === 4 ? [] : [2, 4]);
+    ctx.beginPath(); ctx.arc(cx, cy, R * i / 4, Math.PI, 2 * Math.PI); ctx.stroke();
+    ctx.fillText(Math.round(rng * i / 4), cx + R * i / 4 + (i === 4 ? 0 : 0), cy + fs + 4);
+  }
+  ctx.setLineDash([]); ctx.strokeStyle = th.ln;
+  ctx.beginPath(); ctx.moveTo(cx - R - 8, cy); ctx.lineTo(cx + R + 8, cy); ctx.stroke();
+  for (let a = 0; a <= 180; a += 10) {
+    const t = a * Math.PI / 180, c = Math.cos(t), s = Math.sin(t), maj = a % 30 === 0, l = maj ? 9 : 4;
+    ctx.strokeStyle = maj ? th.mut : th.ln;
+    ctx.beginPath(); ctx.moveTo(cx + R * c, cy - R * s); ctx.lineTo(cx + (R + l) * c, cy - (R + l) * s); ctx.stroke();
+    if (maj) {
+      ctx.strokeStyle = th.ln; ctx.setLineDash([2, 4]); ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + R * c, cy - R * s); ctx.stroke(); ctx.setLineDash([]);
+      if (a > 0 && a < 180) ctx.fillText(a + '°', cx + (R + 20) * c, cy - (R + 20) * s + 4);
+    }
+  }
+
+  /* background map */
+  if (mode === 'radar' && bg && bg.length === 181) {
+    ctx.beginPath(); ctx.strokeStyle = th.mut; ctx.lineWidth = 1.6; ctx.lineJoin = 'round'; let pen = false;
+    for (let a = 0; a <= 180; a++) { const d = bg[a]; if (d > 0 && d <= rng) { const [x, y] = P(a, d); pen ? ctx.lineTo(x, y) : ctx.moveTo(x, y); pen = true; } else pen = false; }
+    ctx.stroke();
+  }
+
+  /* echoes */
+  while (pts.length && now - pts[0].t > FADE) pts.shift();
+  for (const p of pts) {
+    if (p.d > rng) continue;
+    const k = 1 - (now - p.t) / FADE, [x, y] = P(p.a, p.d);
+    ctx.fillStyle = rgba(p.m ? th.amb : th.ac, (.25 + .75 * k * k).toFixed(2));
+    ctx.fillRect(x - 2, y - 2, 4, 4);
+  }
+
+  /* sweep */
+  const df = curA - dispA; if (Math.abs(df) > .2) dir = df > 0 ? 1 : -1;
+  dispA += df * Math.min(1, dt * 14);
+  for (let k = 7; k >= 1; k--) {
+    const t = (dispA - dir * k * 1.8) * Math.PI / 180;
+    ctx.strokeStyle = rgba(th.ac, (.2 * (1 - k / 8)).toFixed(3)); ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + R * Math.cos(t), cy - R * Math.sin(t)); ctx.stroke();
+  }
+  const ts = dispA * Math.PI / 180;
+  ctx.strokeStyle = th.ac; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + R * Math.cos(ts), cy - R * Math.sin(ts)); ctx.stroke();
+  ctx.fillStyle = th.ac; ctx.beginPath(); ctx.arc(cx, cy, 3.5, 0, 6.2832); ctx.fill();
+
+  /* target */
+  while (trail.length && now - trail[0].t > TRAIL) trail.shift();
+  ctx.lineWidth = 1.5;
+  for (let i = 1; i < trail.length; i++) {
+    const [x0, y0] = P(trail[i - 1].a, trail[i - 1].d), [x1, y1] = P(trail[i].a, trail[i].d);
+    ctx.strokeStyle = rgba(th.hot, (.1 + .6 * (1 - (now - trail[i].t) / TRAIL)).toFixed(2));
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  }
+  if (tgt) {
+    const [x, y] = P(tgt.a, tgt.d), r = 8;
+    ctx.strokeStyle = th.hot; ctx.lineWidth = 1.5; ctx.setLineDash(tgt.miss > 0 ? [3, 3] : []);
+    ctx.strokeRect(x - r, y - r, 2 * r, 2 * r); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(x - r - 5, y); ctx.lineTo(x - r + 3, y); ctx.moveTo(x + r - 3, y); ctx.lineTo(x + r + 5, y);
+    ctx.moveTo(x, y - r - 5); ctx.lineTo(x, y - r + 3); ctx.moveTo(x, y + r - 3); ctx.lineTo(x, y + r + 5); ctx.stroke();
+    const lb = tgt.d.toFixed(0) + ' cm  ' + tgt.a.toFixed(0) + '°', rt = x < W * .68;
+    ctx.textAlign = rt ? 'left' : 'right'; const tx = rt ? x + r + 8 : x - r - 8, ty = Math.max(fs + 2, y - r);
+    ctx.lineWidth = 3; ctx.strokeStyle = th.pn; ctx.strokeText(lb, tx, ty); ctx.fillStyle = th.hot; ctx.fillText(lb, tx, ty);
+  }
+
+  /* status line */
+  let msg = '';
+  if (!connected) msg = 'No connection';
+  else if (st === 'stop') msg = 'Scanning is stopped';
+  else if (mode === 'radar' && st === 'cal') msg = 'Building the background map';
+  else if (mode === 'radar' && !tgt && (st === 'scan' || st === 'lost')) msg = 'Looking for a moving target';
+  else if (mode === 'detect' && st === 'detect') msg = 'Nothing in range';
+  if (msg) { ctx.textAlign = 'center'; ctx.fillStyle = th.mut; ctx.fillText(msg, cx, 18); }
+}
+requestAnimationFrame(draw);
+panel(); wsConnect();
+})();
+</script>
+</body>
+</html>
